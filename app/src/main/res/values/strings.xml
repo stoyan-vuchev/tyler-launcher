@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Tyler Launcher</string>
+    <string name="accessibility_description">Allows locking the screen using gestures, like the power button.</string>
+    <string name="drawer_label_all_apps">All apps</string>
+</resources>
