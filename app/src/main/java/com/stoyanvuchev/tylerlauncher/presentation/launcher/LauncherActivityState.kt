@@ -25,12 +25,34 @@
 package com.stoyanvuchev.tylerlauncher.presentation.launcher
 
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import com.stoyanvuchev.tylerlauncher.presentation.launcher.desktop.TileGroup
 import com.stoyanvuchev.tylerlauncher.presentation.launcher.drawer.DrawerAppGroup
 
 @Stable
 data class LauncherActivityState(
-    val drawerAppGroups: List<DrawerAppGroup> = emptyList(),
-    val drawerAppsCount: Int = 0,
-    val hasLaunchedApp: Boolean = false,
+    val desktopTileGroups: SnapshotStateList<TileGroup> = mutableStateListOf(),
+    val allDrawerAppGroups: List<DrawerAppGroup> = emptyList(),
+    val allDrawerAppsCount: Int = 0,
+    val queriedDrawerAppGroups: List<DrawerAppGroup> = emptyList(),
+    val queriedDrawerAppsCount: Int = 0,
+    val hasLaunchedApp: Boolean = true,
     val query: String = ""
 )
+
+fun LauncherActivityState.groupHasMatches(
+    groupTitle: String,
+    query: String
+): Boolean {
+
+    if (query.isBlank()) return true
+    val group = queriedDrawerAppGroups.firstOrNull {
+        it.group == groupTitle
+    } ?: return false
+
+    return group.apps.any { app ->
+        app.name.contains(query, ignoreCase = true)
+    }
+
+}

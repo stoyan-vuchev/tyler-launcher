@@ -62,12 +62,12 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.stoyanvuchev.tylerlauncher.data.service.AppAccessibilityServiceBridge
 import com.stoyanvuchev.tylerlauncher.data.SingleWidgetController
-import com.stoyanvuchev.tylerlauncher.presentation.launcher.util.isAccessibilityEnabled
-import com.stoyanvuchev.tylerlauncher.presentation.launcher.util.openAccessibilitySettings
+import com.stoyanvuchev.tylerlauncher.data.service.AppAccessibilityServiceBridge
 import com.stoyanvuchev.tylerlauncher.presentation.launcher.util.PagerUtils
+import com.stoyanvuchev.tylerlauncher.presentation.launcher.util.isAccessibilityEnabled
 import com.stoyanvuchev.tylerlauncher.presentation.launcher.util.launchApp
+import com.stoyanvuchev.tylerlauncher.presentation.launcher.util.openAccessibilitySettings
 import com.stoyanvuchev.tylerlauncher.presentation.ui.theme.TylerLauncherTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
@@ -111,8 +111,6 @@ class LauncherActivity : ComponentActivity() {
                 val keyboardController = LocalSoftwareKeyboardController.current
 
                 val state by viewModel.state.collectAsStateWithLifecycle()
-                val drawerAppGroups by viewModel.drawerAppGroups.collectAsStateWithLifecycle()
-
                 val pagerState = rememberPagerState(
                     initialPage = 0,
                     pageCount = { 2 }
@@ -131,8 +129,8 @@ class LauncherActivity : ComponentActivity() {
                     derivedStateOf {
                         with(density) {
 
-                            val groupsCount = state.drawerAppGroups.size
-                            val appsCount = state.drawerAppsCount
+                            val groupsCount = state.allDrawerAppGroups.size
+                            val appsCount = state.allDrawerAppsCount
                             val spacingGaps = groupsCount + appsCount
 
                             val groupsHeight = groupsCount * 48.dp.toPx()
@@ -148,8 +146,8 @@ class LauncherActivity : ComponentActivity() {
 
                 val drawerTotalScrollOffset by remember {
                     derivedStateOf {
-                        val groupsCount = state.drawerAppGroups.size
-                        val appsCount = state.drawerAppsCount
+                        val groupsCount = state.queriedDrawerAppGroups.size
+                        val appsCount = state.allDrawerAppsCount
                         averageItemHeight * (groupsCount + appsCount)
                     }
                 }
@@ -267,8 +265,7 @@ class LauncherActivity : ComponentActivity() {
                         rootScale = { rootScale },
                         appWidgetHostView = { appWidgetHostView },
                         appWidgetId = widgetController.appWidgetId,
-                        desktopTiles = { viewModel.desktopTiles },
-                        drawerAppGroups = { drawerAppGroups },
+                        state = state,
                         pagerState = pagerState,
                         desktopLazyGridState = desktopLazyGridState,
                         drawerLazyListState = drawerLazyListState,
@@ -339,11 +336,17 @@ class LauncherActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         widgetController.startListening()
+        viewModel.onLaunchApp(false)
     }
 
     override fun onResume() {
         super.onResume()
         viewModel.onLaunchApp(false)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        viewModel.onLaunchApp(true)
     }
 
     override fun onStop() {

@@ -29,36 +29,42 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
-import com.stoyanvuchev.tylerlauncher.domain.model.AppInfo
 import com.stoyanvuchev.tylerlauncher.BuildConfig
+import com.stoyanvuchev.tylerlauncher.domain.model.AppInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 class AppQuery @Inject constructor(
     private val context: Context
 ) {
 
-    fun getAllPackages(): List<AppInfo> {
+    suspend fun getAllPackages(): List<AppInfo> {
         return try {
 
             val intent = Intent(Intent.ACTION_MAIN, null)
                 .apply { addCategory(Intent.CATEGORY_LAUNCHER) }
 
-            context.packageManager.queryIntentActivities(
-                intent,
-                PackageManager.ResolveInfoFlags.of(0)
-            ).map { resolveInfo ->
-                val icon = loadIcon(resolveInfo.activityInfo.applicationInfo.packageName)
-                AppInfo(
-                    packageName = resolveInfo.activityInfo.applicationInfo.packageName,
-                    name = context.packageManager.getApplicationLabel(
-                        resolveInfo.activityInfo.applicationInfo
-                    ).toString(),
-                    icon = icon.first,
-                    useIconTint = icon.second
-                )
-            }.sortedBy { it.name.uppercase() }
-                .distinctBy { it.packageName }
-                .filter { it.packageName != BuildConfig.APPLICATION_ID }
+            val list = withContext(Dispatchers.IO) {
+                context.packageManager.queryIntentActivities(
+                    intent,
+                    PackageManager.ResolveInfoFlags.of(0)
+                ).map { resolveInfo ->
+                    val icon = loadIcon(resolveInfo.activityInfo.applicationInfo.packageName)
+                    AppInfo(
+                        packageName = resolveInfo.activityInfo.applicationInfo.packageName,
+                        name = context.packageManager.getApplicationLabel(
+                            resolveInfo.activityInfo.applicationInfo
+                        ).toString(),
+                        icon = icon.first,
+                        useIconTint = icon.second
+                    )
+                }.sortedBy { it.name.uppercase() }
+                    .distinctBy { it.packageName }
+                    .filter { it.packageName != BuildConfig.APPLICATION_ID }
+            }
+
+            list
 
         } catch (e: Exception) {
             e.printStackTrace()
@@ -66,25 +72,27 @@ class AppQuery @Inject constructor(
         }
     }
 
-    fun loadIcon(
+    private suspend fun loadIcon(
         packageName: String?
     ): Pair<Drawable?, Boolean> {
         return try {
             if (packageName != null) {
+                withContext(Dispatchers.IO) {
 
-                val applicationInfo = context.packageManager.getApplicationInfo(
-                    packageName,
-                    PackageManager.ApplicationInfoFlags.of(
-                        PackageManager.GET_META_DATA.toLong()
+                    val applicationInfo = context.packageManager.getApplicationInfo(
+                        packageName,
+                        PackageManager.ApplicationInfoFlags.of(
+                            PackageManager.GET_META_DATA.toLong()
+                        )
                     )
-                )
 
-                val icon = applicationInfo.loadIcon(context.packageManager)
-                if (icon is AdaptiveIconDrawable) {
-                    icon.monochrome?.let { Pair(it, true) }
-                        ?: Pair(icon.foreground, false)
-                } else Pair(icon, false)
+                    val icon = applicationInfo.loadIcon(context.packageManager)
+                    if (icon is AdaptiveIconDrawable) {
+                        icon.monochrome?.let { Pair(it, true) }
+                            ?: Pair(icon.foreground, false)
+                    } else Pair(icon, false)
 
+                }
             } else Pair(null, false)
         } catch (e: Exception) {
             e.printStackTrace()

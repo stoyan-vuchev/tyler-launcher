@@ -53,7 +53,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,7 +73,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.stoyanvuchev.tylerlauncher.domain.util.mapRange
+import com.stoyanvuchev.tylerlauncher.presentation.launcher.LauncherActivityState
 import com.stoyanvuchev.tylerlauncher.presentation.launcher.rememberNotificationPanelNestedScroll
+import com.stoyanvuchev.tylerlauncher.presentation.ui.LocalMutableInteractionSource
 import com.stoyanvuchev.tylerlauncher.updateWidgetSize
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
@@ -85,7 +86,7 @@ fun Desktop(
     pagerFraction: () -> Float,
     appWidgetHostView: () -> AppWidgetHostView?,
     appWidgetId: Int,
-    desktopTiles: () -> SnapshotStateList<TileGroup>,
+    state: LauncherActivityState,
     desktopLazyGridState: LazyGridState,
     onLaunchApp: (String) -> Unit,
     onDoubleTapToLock: () -> Unit,
@@ -118,7 +119,7 @@ fun Desktop(
             .graphicsLayer { this.alpha = alpha() }
             .fillMaxSize()
             .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = LocalMutableInteractionSource.current,
                 indication = null,
                 onClick = {},
                 onLongClick = {},
@@ -286,7 +287,7 @@ fun Desktop(
             }
 
             items(
-                items = desktopTiles(),
+                items = state.desktopTileGroups,
                 key = { it.id },
                 contentType = { "desktop_tiles" },
                 span = { GridItemSpan(it.spanX) }
