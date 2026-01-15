@@ -24,93 +24,101 @@
 
 package com.stoyanvuchev.tylerlauncher.presentation.launcher
 
-import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.stoyanvuchev.tylerlauncher.data.AppQuery
+import com.stoyanvuchev.tylerlauncher.data.repository.AppsRepository
 import com.stoyanvuchev.tylerlauncher.domain.model.AppInfo
 import com.stoyanvuchev.tylerlauncher.presentation.launcher.desktop.Tile
 import com.stoyanvuchev.tylerlauncher.presentation.launcher.desktop.TileGroup
 import com.stoyanvuchev.tylerlauncher.presentation.launcher.desktop.defaultDesktopApps
 import com.stoyanvuchev.tylerlauncher.presentation.launcher.drawer.DrawerAppGroup
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
 class LauncherActivityViewModel @Inject constructor(
-    private val appQuery: AppQuery
+    private val repository: AppsRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(LauncherActivityState())
-    val state = _state
-        .onStart { initApps() }
+    val state: StateFlow<LauncherActivityState> = _state
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = LauncherActivityState()
         )
 
-    val desktopTiles = mutableStateListOf<TileGroup>()
-    val drawerAppGroups: StateFlow<List<DrawerAppGroup>> = state
-        .map { it.drawerAppGroups to it.query }
-        .distinctUntilChanged()
-        .map { (groups, query) ->
-            queryGroups(groups, query)
-        }
-        .stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            emptyList()
-        )
-
     private val _homePressed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val homePressed = _homePressed.asSharedFlow()
 
+    init {
+        observeApps()
+    }
+
     fun onHomePressed() {
         _homePressed.tryEmit(Unit)
-        _state.update { it.copy(query = "") }
+        onQueryText("")
     }
 
     fun onLaunchApp(hasLaunchedApp: Boolean) {
-        _state.update {
-            it.copy(
-                hasLaunchedApp = hasLaunchedApp
-            )
-        }
+        _state.update { it.copy(hasLaunchedApp = hasLaunchedApp) }
+        onHomePressed()
     }
 
     fun onQueryText(query: String) {
-        _state.update { it.copy(query = query) }
+        _state.update { current ->
+
+            val queriedDrawerAppGroups = queryGroups(
+                groups = current.allDrawerAppGroups,
+                query = query
+            )
+
+            val queriedDrawerAppsCount = queriedDrawerAppGroups.sumOf { it.apps.size }
+
+            current.copy(
+                query = query,
+                queriedDrawerAppGroups = queriedDrawerAppGroups,
+                queriedDrawerAppsCount = queriedDrawerAppsCount
+            )
+
+        }
     }
 
     fun onRearrangeTiles(
         groupId: String,
         tiles: List<Tile>
     ) {
-        desktopTiles.replaceAll { group ->
+        _state.value.desktopTileGroups.replaceAll { group ->
             if (group.id == groupId) group.copy(tiles = tiles)
             else group
         }
     }
 
-    fun onRearrangeGroup(fromIndex: Int, toIndex: Int) {
-        if (fromIndex - 1 == toIndex - 1) return
-        desktopTiles.apply {
-            add(toIndex - 1, removeAt(fromIndex - 1))
+    fun onRearrangeGroup(
+        fromIndex: Int,
+        toIndex: Int
+    ) {
+
+        val groups = _state.value.desktopTileGroups
+        val from = fromIndex - 1
+        val to = toIndex - 1
+
+        if (from == to) return
+        if (from !in groups.indices || to !in groups.indices) return
+
+        groups.apply {
+            add(to, removeAt(from))
         }
+
     }
 
     private fun queryGroups(
@@ -131,142 +139,157 @@ class LauncherActivityViewModel @Inject constructor(
             }
     }
 
+    private fun observeApps() {
+        repository.apps
+            .onEach { apps ->
 
-    private fun initApps() {
-        viewModelScope.launch {
+                val drawerGroups = buildDrawerGroups(apps)
+                val desktopGroups = buildDesktopTiles(apps)
 
-            val apps = withContext(Dispatchers.IO) { appQuery.getAllPackages() }
-            val drawerAppGroups = withContext(Dispatchers.Default) {
-                apps
-                    .groupBy {
-                        val char = it.name.first().uppercaseChar()
-                        if (char.isDigit()) "0-9"
-                        else char
-                    }
-                    .map {
-                        DrawerAppGroup(
-                            group = it.key.toString(),
-                            apps = it.value
-                        )
-                    }
-            }
+                _state.update { current ->
 
-            val drawerAppsCount = withContext(Dispatchers.Default) {
-                drawerAppGroups.sumOf { it.apps.size }
-            }
-
-            val desktopTilesList = withContext(Dispatchers.Default) {
-
-                val dockApps = defaultDesktopApps
-                    .sortedBy { it.index }
-                    .mapNotNull { dockApp ->
-                        apps.find { it.packageName == dockApp.packageName }
-                    }
-
-                buildList {
-
-                    // Group 1: 2x2, multiple mini tiles
-                    add(
-                        TileGroup(
-                            id = "group:dialer",
-                            spanX = 2,
-                            spanY = 2,
-                            tiles = listOfNotNull(
-                                dockApps.getOrNull(0)
-                            ).map {
-                                appToTile(app = it, spanX = 2, spanY = 2)
-                            }
-                        )
+                    val queriedDrawerAppGroups = queryGroups(
+                        groups = drawerGroups,
+                        query = current.query
                     )
 
-                    // Group 1: 2x2, multiple mini tiles
-                    add(
-                        TileGroup(
-                            id = "group:messages",
-                            spanX = 4,
-                            spanY = 2,
-                            tiles = listOfNotNull(
-                                dockApps.getOrNull(1)
-                            ).map { appToTile(app = it, spanX = 4, spanY = 2) }
-                        )
-                    )
+                    val queriedDrawerAppsCount = queriedDrawerAppGroups.sumOf { it.apps.size }
 
-                    // Group 1: 2x2, multiple mini tiles
-                    add(
-                        TileGroup(
-                            id = "group:communication",
-                            spanX = 2,
-                            spanY = 2,
-                            tiles = listOfNotNull(
-                                dockApps.getOrNull(0),
-                                dockApps.getOrNull(1),
-                                dockApps.getOrNull(2),
-                                dockApps.getOrNull(3)
-                            ).map { appToTile(it) }
-                        )
-                    )
-
-                    // Group 2: 2x2, single tile
-                    dockApps.getOrNull(4)?.let { app ->
-                        add(
-                            TileGroup(
-                                id = "group:camera",
-                                spanX = 2,
-                                spanY = 2,
-                                tiles = listOf(
-                                    appToTile(
-                                        app,
-                                        spanX = 2,
-                                        spanY = 2
-                                    )
-                                )
-                            )
-                        )
+                    current.copy(
+                        allDrawerAppGroups = drawerGroups,
+                        allDrawerAppsCount = drawerGroups.sumOf { it.apps.size },
+                        queriedDrawerAppGroups = queriedDrawerAppGroups,
+                        queriedDrawerAppsCount = queriedDrawerAppsCount
+                    ).also {
+                        current.desktopTileGroups.apply {
+                            clear()
+                            addAll(desktopGroups)
+                        }
                     }
 
-                    // Group 3: 2x2, single tile
-                    dockApps.getOrNull(5)?.let { app ->
-                        add(
-                            TileGroup(
-                                id = "group:music",
-                                spanX = 2,
-                                spanY = 2,
-                                tiles = listOf(
-                                    appToTile(
-                                        app,
-                                        spanX = 2,
-                                        spanY = 2
-                                    )
-                                )
-                            )
-                        )
-                    }
-
-                    // Group 4: 4x2, mixed mini tiles (optional extra)
-                    add(
-                        TileGroup(
-                            id = "group:mixed",
-                            spanX = 4,
-                            spanY = 2,
-                            tiles = dockApps
-                                .drop(0)
-                                .take(3)
-                                .map { appToTile(it) }
-                        )
-                    )
                 }
+
+            }
+            .launchIn(viewModelScope)
+    }
+
+    private fun buildDrawerGroups(
+        apps: List<AppInfo>
+    ): List<DrawerAppGroup> = apps
+        .groupBy {
+            val c = it.name.first().uppercaseChar()
+            if (c.isDigit()) "0-9" else c.toString()
+        }
+        .map { (key, apps) ->
+            DrawerAppGroup(
+                group = key,
+                apps = apps
+            )
+        }
+
+    private fun buildDesktopTiles(
+        apps: List<AppInfo>
+    ): List<TileGroup> {
+
+        val dockApps = defaultDesktopApps
+            .sortedBy { it.index }
+            .mapNotNull { dock ->
+                apps.find { it.packageName == dock.packageName }
             }
 
-            desktopTiles.clear()
-            desktopTiles.addAll(desktopTilesList)
-            _state.update {
-                it.copy(
-                    drawerAppGroups = drawerAppGroups,
-                    drawerAppsCount = drawerAppsCount
+        return buildList {
+
+            // Group 1: 2x2, multiple mini tiles
+            add(
+                TileGroup(
+                    id = "group:dialer",
+                    spanX = 2,
+                    spanY = 2,
+                    tiles = listOfNotNull(
+                        dockApps.getOrNull(0)
+                    ).map {
+                        appToTile(app = it, spanX = 2, spanY = 2)
+                    }
+                )
+            )
+
+            // Group 1: 2x2, multiple mini tiles
+            add(
+                TileGroup(
+                    id = "group:messages",
+                    spanX = 4,
+                    spanY = 2,
+                    tiles = listOfNotNull(
+                        dockApps.getOrNull(1)
+                    ).map { appToTile(app = it, spanX = 4, spanY = 2) }
+                )
+            )
+
+            // Group 1: 2x2, multiple mini tiles
+            add(
+                TileGroup(
+                    id = "group:communication",
+                    spanX = 2,
+                    spanY = 2,
+                    tiles = listOfNotNull(
+                        dockApps.getOrNull(0),
+                        dockApps.getOrNull(1),
+                        dockApps.getOrNull(2),
+                        dockApps.getOrNull(3)
+                    ).map { appToTile(it) }
+                )
+            )
+
+            // Group 2: 2x2, single tile
+            dockApps.getOrNull(4)?.let { app ->
+                add(
+                    TileGroup(
+                        id = "group:camera",
+                        spanX = 2,
+                        spanY = 2,
+                        tiles = listOf(
+                            appToTile(
+                                app,
+                                spanX = 2,
+                                spanY = 2
+                            )
+                        )
+                    )
                 )
             }
 
+            // Group 3: 2x2, single tile
+            dockApps.getOrNull(5)?.let { app ->
+                add(
+                    TileGroup(
+                        id = "group:music",
+                        spanX = 2,
+                        spanY = 2,
+                        tiles = listOf(
+                            appToTile(
+                                app,
+                                spanX = 2,
+                                spanY = 2
+                            )
+                        )
+                    )
+                )
+            }
+
+            // Group 4: 4x2, mixed mini tiles (optional extra)
+            add(
+                TileGroup(
+                    id = "group:mixed",
+                    spanX = 4,
+                    spanY = 2,
+                    tiles = dockApps
+                        .drop(0)
+                        .take(3)
+                        .map { appToTile(it) }
+                )
+            )
         }
+
     }
 
     private fun appToTile(

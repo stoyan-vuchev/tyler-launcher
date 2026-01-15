@@ -5,6 +5,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.daggerHilt.android)
+    alias(libs.plugins.gms)
+    alias(libs.plugins.crashlytics)
 }
 
 android {
@@ -80,6 +82,12 @@ dependencies {
     implementation(libs.haze)
     implementation(libs.reorderable)
     implementation(libs.landscapist)
+    implementation(libs.baloon)
+
+    // Firebase
+
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.crashlytics)
 
     // DI
 

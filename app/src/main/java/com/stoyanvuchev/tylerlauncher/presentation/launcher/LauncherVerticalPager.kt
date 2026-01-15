@@ -44,7 +44,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
@@ -52,9 +51,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.stoyanvuchev.tylerlauncher.presentation.launcher.desktop.Desktop
 import com.stoyanvuchev.tylerlauncher.presentation.launcher.desktop.Tile
-import com.stoyanvuchev.tylerlauncher.presentation.launcher.desktop.TileGroup
 import com.stoyanvuchev.tylerlauncher.presentation.launcher.drawer.AppDrawer
-import com.stoyanvuchev.tylerlauncher.presentation.launcher.drawer.DrawerAppGroup
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -65,8 +62,7 @@ fun LauncherVerticalPager(
     rootScale: () -> Float,
     appWidgetHostView: () -> AppWidgetHostView?,
     appWidgetId: Int,
-    desktopTiles: () -> SnapshotStateList<TileGroup>,
-    drawerAppGroups: () -> List<DrawerAppGroup>,
+    state: LauncherActivityState,
     pagerState: PagerState,
     desktopLazyGridState: LazyGridState,
     drawerLazyListState: LazyListState,
@@ -124,7 +120,7 @@ fun LauncherVerticalPager(
                 pagerFraction = pagerFraction,
                 appWidgetHostView = appWidgetHostView,
                 appWidgetId = appWidgetId,
-                desktopTiles = desktopTiles,
+                state = state,
                 desktopLazyGridState = desktopLazyGridState,
                 onLaunchApp = onLaunchApp,
                 onDoubleTapToLock = onDoubleTapToLock,
@@ -135,7 +131,7 @@ fun LauncherVerticalPager(
 
             1 -> AppDrawer(
                 pagerFraction = pagerFraction,
-                drawerAppGroups = drawerAppGroups,
+                state = state,
                 drawerLazyListState = drawerLazyListState,
                 onLaunchApp = onLaunchApp,
                 queryText = queryText,

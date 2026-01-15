@@ -25,7 +25,6 @@
 package com.stoyanvuchev.tylerlauncher.presentation.launcher.desktop
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -45,6 +44,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.stoyanvuchev.tylerlauncher.presentation.ui.LocalMutableInteractionSource
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
@@ -59,7 +59,7 @@ fun ReorderableCollectionItemScope.DesktopTilesGroup(
 ) {
 
     val haptic = LocalHapticFeedback.current
-    val interactionSource = remember { MutableInteractionSource() }
+    val interactionSource = LocalMutableInteractionSource.current
 
     if (group.tiles.size == 1) {
 

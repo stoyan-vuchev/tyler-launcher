@@ -26,16 +26,32 @@ package com.stoyanvuchev.tylerlauncher.di
 
 import android.content.Context
 import com.stoyanvuchev.tylerlauncher.data.AppQuery
+import com.stoyanvuchev.tylerlauncher.data.repository.AppsRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import javax.inject.Qualifier
 import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
 object MainModule {
+
+    @Qualifier
+    @Retention(AnnotationRetention.RUNTIME)
+    annotation class ApplicationScope
+
+    @Provides
+    @Singleton
+    @ApplicationScope
+    fun provideApplicationScope(): CoroutineScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default
+    )
 
     @Provides
     @Singleton
@@ -43,5 +59,18 @@ object MainModule {
         @ApplicationContext
         context: Context
     ): AppQuery = AppQuery(context)
+
+    @Provides
+    @Singleton
+    fun provideAppsRepository(
+        @ApplicationContext
+        context: Context,
+        appQuery: AppQuery,
+        @ApplicationScope scope: CoroutineScope
+    ): AppsRepository = AppsRepository(
+        context = context,
+        appQuery = appQuery,
+        scope = scope
+    )
 
 }

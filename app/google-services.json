@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "549138254083",
+    "project_id": "tyler-launcher-888",
+    "storage_bucket": "tyler-launcher-888.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:549138254083:android:a50a5cf817b0597efd8136",
+        "android_client_info": {
+          "package_name": "com.stoyanvuchev.tylerlauncher"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAhXDCC8Z2gK9OHuRsyXBoWAShl5Kucf4w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
